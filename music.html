@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>音频音符分析器</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: Arial, sans-serif;
+        margin: 0 auto;
+        padding: 8px;
+        background-color: #f5f5f5;
+        min-height: 100vh;
+      }
+      .container {
+        background: white;
+        padding: 12px;
+        border-radius: 8px;
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.1);
+        min-height: calc(100vh - 16px);
+        display: flex;
+        flex-direction: column;
+      }
+      h1 {
+        font-size: 1.2rem;
+        margin-bottom: 12px;
+        text-align: center;
+      }
+      .upload-area {
+        border: 2px dashed #ccc;
+        border-radius: 8px;
+        padding: 20px 12px;
+        text-align: center;
+        margin-bottom: 12px;
+        cursor: pointer;
+        transition: border-color 0.3s;
+        flex-shrink: 0;
+      }
+      .upload-area:hover {
+        border-color: #007bff;
+      }
+      .upload-area.dragover {
+        border-color: #007bff;
+        background-color: #f0f8ff;
+      }
+      .upload-area p {
+        margin: 0;
+        font-size: 0.9rem;
+      }
+      button {
+        background: #007bff;
+        color: white;
+        border: none;
+        padding: 8px 16px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.9rem;
+        flex: 1;
+      }
+      button:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+      }
+      .results {
+        flex: 1;
+        margin-top: 12px;
+        max-height: none;
+        overflow-y: auto;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        padding: 8px;
+        min-height: 300px;
+      }
+      .time-section {
+        margin: 3px 0;
+        padding: 4px;
+        border-bottom: 1px solid #eee;
+        font-size: 0.85rem;
+        line-height: 1.3;
+      }
+      .progress {
+        width: 100%;
+        height: 16px;
+        background: #f0f0f0;
+        border-radius: 8px;
+        margin: 8px 0;
+        overflow: hidden;
+        flex-shrink: 0;
+      }
+      .progress-bar {
+        height: 100%;
+        background: #007bff;
+        width: 0%;
+        transition: width 0.3s;
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 8px 0;
+        flex-shrink: 0;
+      }
+      .note-item {
+        display: inline-block;
+        margin: 1px 2px;
+        padding: 1px 4px;
+        background: #e3f2fd;
+        border-radius: 2px;
+        font-size: 0.8rem;
+        white-space: nowrap;
+      }
+      .volume-bar {
+        display: inline-block;
+        width: 30px;
+        height: 6px;
+        background: #e0e0e0;
+        border-radius: 3px;
+        margin-left: 3px;
+        overflow: hidden;
+        vertical-align: middle;
+      }
+      .volume-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #4caf50, #ff9800);
+        transition: width 0.3s;
+      }
+      #status {
+        font-size: 0.9rem;
+        margin: 6px 0;
+        text-align: center;
+        flex-shrink: 0;
+      }
+      .stats {
+        font-size: 0.8rem;
+        line-height: 1.4;
+      }
+
+      /* 移动端优化 */
+      @media (max-width: 480px) {
+        body {
+          padding: 4px;
+        }
+        .container {
+          padding: 8px;
+          min-height: calc(100vh - 8px);
+        }
+        .upload-area {
+          padding: 15px 8px;
+          margin-bottom: 8px;
+        }
+        .controls {
+          gap: 4px;
+          margin: 6px 0;
+        }
+        button {
+          padding: 6px 12px;
+          font-size: 0.85rem;
+        }
+        .results {
+          margin-top: 8px;
+          padding: 6px;
+        }
+        .time-section {
+          font-size: 0.8rem;
+        }
+        .note-item {
+          font-size: 0.75rem;
+          margin: 1px;
+          padding: 1px 3px;
+        }
+        .volume-bar {
+          width: 25px;
+        }
+      }
+
+      /* 横屏优化 */
+      @media (max-width: 768px) and (orientation: landscape) {
+        .container {
+          min-height: auto;
+        }
+        .results {
+          max-height: 200px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🎵 音频音符分析器</h1>
+
+      <div class="upload-area" id="uploadArea">
+        <p>点击或拖拽音频文件到这里</p>
+        <input
+          type="file"
+          id="audioFile"
+          accept="audio/*"
+          style="display: none"
+        />
+      </div>
+
+      <div class="controls">
+        <button id="analyzeBtn" disabled>分析</button>
+        <button id="playBtn" disabled>播放</button>
+        <button id="pauseBtn" disabled>暂停</button>
+      </div>
+
+      <div class="progress">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+
+      <div id="status">请选择音频文件</div>
+
+      <div class="results" id="results"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/meyda@5.2.0/dist/web/meyda.min.js"></script>
+    <script>
+      class AudioAnalyzer {
+        constructor() {
+          this.audioContext = null;
+          this.analyser = null;
+          this.source = null;
+          this.audioBuffer = null;
+          this.isAnalyzing = false;
+          this.isPlaying = false;
+          this.currentTime = 0;
+          this.notesPerSecond = [];
+
+          this.initializeElements();
+          this.setupEventListeners();
+        }
+
+        initializeElements() {
+          this.uploadArea = document.getElementById("uploadArea");
+          this.audioFileInput = document.getElementById("audioFile");
+          this.analyzeBtn = document.getElementById("analyzeBtn");
+          this.playBtn = document.getElementById("playBtn");
+          this.pauseBtn = document.getElementById("pauseBtn");
+          this.progressBar = document.getElementById("progressBar");
+          this.status = document.getElementById("status");
+          this.results = document.getElementById("results");
+        }
+
+        setupEventListeners() {
+          this.uploadArea.addEventListener("click", () =>
+            this.audioFileInput.click()
+          );
+          this.audioFileInput.addEventListener("change", (e) =>
+            this.handleFileSelect(e)
+          );
+
+          this.uploadArea.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            this.uploadArea.classList.add("dragover");
+          });
+
+          this.uploadArea.addEventListener("dragleave", () => {
+            this.uploadArea.classList.remove("dragover");
+          });
+
+          this.uploadArea.addEventListener("drop", (e) => {
+            e.preventDefault();
+            this.uploadArea.classList.remove("dragover");
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+              this.loadAudioFile(files[0]);
+            }
+          });
+
+          this.analyzeBtn.addEventListener("click", () => this.analyzeAudio());
+          this.playBtn.addEventListener("click", () => this.playAudio());
+          this.pauseBtn.addEventListener("click", () => this.pauseAudio());
+        }
+
+        handleFileSelect(event) {
+          const file = event.target.files[0];
+          if (file) {
+            this.loadAudioFile(file);
+          }
+        }
+
+        async loadAudioFile(file) {
+          try {
+            this.status.textContent = "加载音频文件中...";
+
+            if (!this.audioContext) {
+              this.audioContext = new (window.AudioContext ||
+                window.webkitAudioContext)();
+            }
+
+            const arrayBuffer = await file.arrayBuffer();
+            this.audioBuffer = await this.audioContext.decodeAudioData(
+              arrayBuffer
+            );
+
+            this.status.textContent = `音频加载成功！时长: ${this.audioBuffer.duration.toFixed(
+              2
+            )}秒`;
+            this.analyzeBtn.disabled = false;
+            this.playBtn.disabled = false;
+          } catch (error) {
+            this.status.textContent = `加载失败: ${error.message}`;
+            console.error("音频加载错误:", error);
+          }
+        }
+
+        async analyzeAudio() {
+          if (!this.audioBuffer) return;
+
+          this.isAnalyzing = true;
+          this.analyzeBtn.disabled = true;
+          this.notesPerSecond = [];
+          this.results.innerHTML = "";
+
+          const sampleRate = this.audioBuffer.sampleRate;
+          const channelData = this.audioBuffer.getChannelData(0);
+          const totalSeconds = Math.floor(this.audioBuffer.duration);
+
+          this.status.textContent = "开始分析音频...";
+          this.progressBar.style.width = "0%";
+
+          try {
+            await this.analyzeBySecondsNew(
+              channelData,
+              sampleRate,
+              totalSeconds
+            );
+            this.displayResults();
+          } catch (error) {
+            this.status.textContent = `分析错误: ${error.message}`;
+            console.error("分析错误:", error);
+          } finally {
+            this.isAnalyzing = false;
+            this.analyzeBtn.disabled = false;
+          }
+        }
+
+        async analyzeBySecondsNew(audioData, sampleRate, totalSeconds) {
+          const samplesPerSecond = sampleRate;
+
+          for (let second = 0; second < totalSeconds; second++) {
+            const startSample = second * samplesPerSecond;
+            const endSample = Math.min(
+              startSample + samplesPerSecond,
+              audioData.length
+            );
+            const secondData = audioData.slice(startSample, endSample);
+
+            const notes = await this.analyzeSecondNew(secondData, sampleRate);
+
+            this.notesPerSecond.push({
+              time: second,
+              notes: notes,
+              noteCount: notes.length,
+            });
+
+            const progress = ((second + 1) / totalSeconds) * 100;
+            this.progressBar.style.width = `${progress}%`;
+            this.status.textContent = `分析中... ${
+              second + 1
+            }/${totalSeconds}秒 (${notes.length}音符)`;
+
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+        }
+
+        async analyzeSecondNew(audioData, sampleRate) {
+          if (audioData.length === 0) return [];
+
+          const frameSize = 4096;
+          const hopSize = 2048;
+          const noteVolumes = new Map();
+          const energyThreshold = 0.01;
+
+          if (audioData.length < frameSize) {
+            return [];
+          }
+
+          for (let i = 0; i <= audioData.length - frameSize; i += hopSize) {
+            const frame = audioData.slice(i, i + frameSize);
+
+            const energy = this.calculateFrameEnergy(frame);
+            if (energy < energyThreshold) continue;
+
+            try {
+              const features = Meyda.extract(
+                ["chroma", "spectralCentroid", "rms", "loudness"],
+                frame,
+                {
+                  sampleRate: sampleRate,
+                  bufferSize: frameSize,
+                }
+              );
+
+              if (!features || !features.chroma) continue;
+
+              const currentVolume = features.loudness?.total || features.rms || energy;
+
+              const chromaNotes = this.detectNotesFromChromaWithVolume(
+                features.chroma,
+                currentVolume,
+                0.15
+              );
+
+              chromaNotes.forEach(({ note, volume }) => {
+                if (noteVolumes.has(note)) {
+                  const existingVolume = noteVolumes.get(note);
+                  noteVolumes.set(note, Math.max(existingVolume, volume));
+                } else {
+                  noteVolumes.set(note, volume);
+                }
+              });
+
+            } catch (error) {
+              console.warn("分析帧时出错:", error);
+              continue;
+            }
+          }
+
+          const sortedNotes = Array.from(noteVolumes.entries())
+            .map(([note, volume]) => ({
+              note,
+              volume: Math.round(volume * 1000) / 1000
+            }))
+            .sort((a, b) => b.volume - a.volume);
+
+          return sortedNotes;
+        }
+
+        detectNotesFromChromaWithVolume(chromaArray, frameVolume, threshold = 0.15) {
+          const noteNames = [
+            "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+          ];
+          const notesWithVolume = [];
+
+          if (!chromaArray || chromaArray.length !== 12) return notesWithVolume;
+
+          const maxChroma = Math.max(...chromaArray);
+          if (maxChroma < 0.001) return notesWithVolume;
+
+          const mean = chromaArray.reduce((a, b) => a + b) / chromaArray.length;
+          const std = Math.sqrt(
+            chromaArray.reduce((sq, n) => sq + Math.pow(n - mean, 2), 0) /
+              chromaArray.length
+          );
+
+          for (let i = 0; i < 12; i++) {
+            const normalizedValue = (chromaArray[i] - mean) / (std || 1);
+            if (normalizedValue > threshold) {
+              const noteVolume = (chromaArray[i] / maxChroma) * frameVolume;
+              notesWithVolume.push({
+                note: noteNames[i],
+                volume: noteVolume
+              });
+            }
+          }
+
+          return notesWithVolume;
+        }
+
+        calculateFrameEnergy(frame) {
+          let sum = 0;
+          for (let i = 0; i < frame.length; i++) {
+            sum += frame[i] * frame[i];
+          }
+          return Math.sqrt(sum / frame.length);
+        }
+
+        displayResults() {
+          this.results.innerHTML = "<h3>🎵 分析结果 (按音量排序)：</h3>";
+
+          let hasVariation = false;
+          let previousNotes = null;
+
+          this.notesPerSecond.forEach((result, index) => {
+            const section = document.createElement("div");
+            section.className = "time-section";
+
+            const timeStr = `[${result.time}s]`;
+            
+            let notesHtml = "";
+            if (result.notes.length > 0) {
+              const maxVolume = Math.max(...result.notes.map(n => n.volume));
+              
+              result.notes.forEach(noteInfo => {
+                const volumePercent = (noteInfo.volume / maxVolume) * 100;
+                notesHtml += `
+                  <span class="note-item">
+                    ${noteInfo.note}
+                    <span class="volume-bar">
+                      <span class="volume-fill" style="width: ${volumePercent}%"></span>
+                    </span>
+                    <small>(${noteInfo.volume.toFixed(2)})</small>
+                  </span>
+                `;
+              });
+            } else {
+              notesHtml = "无音符或静音";
+            }
+
+            section.innerHTML = `<strong>${timeStr}</strong> ${notesHtml}`;
+
+            if (
+              index > 0 &&
+              previousNotes &&
+              JSON.stringify(result.notes.map(n => n.note)) !== JSON.stringify(previousNotes.map(n => n.note))
+            ) {
+              section.style.background = "#f0f8ff";
+              hasVariation = true;
+            }
+
+            previousNotes = result.notes;
+            this.results.appendChild(section);
+          });
+
+          const stats = document.createElement("div");
+          stats.className = "stats";
+          stats.style.marginTop = "12px";
+          stats.style.padding = "8px";
+          stats.style.background = "#f8f9fa";
+          stats.style.borderRadius = "4px";
+
+          const segmentsWithNotes = this.notesPerSecond.filter(
+            (sec) => sec.noteCount > 0
+          ).length;
+          const detectionRate = (
+            (segmentsWithNotes / this.notesPerSecond.length) *
+            100
+          ).toFixed(1);
+
+          const avgNotesPerSecond = (
+            this.notesPerSecond.reduce((sum, sec) => sum + sec.noteCount, 0) /
+            this.notesPerSecond.length
+          ).toFixed(1);
+
+          stats.innerHTML = `
+            <strong>📊 统计信息：</strong><br>
+            总秒数: ${this.notesPerSecond.length}<br>
+            有音符: ${segmentsWithNotes}<br>
+            检测率: ${detectionRate}%<br>
+            平均音符: ${avgNotesPerSecond}/秒<br>
+            变化: ${hasVariation ? "有 ✓" : "无 ⚠️"}
+          `;
+
+          this.results.appendChild(stats);
+          this.status.textContent = "分析完成！";
+        }
+
+        playAudio() {
+          if (!this.audioBuffer || this.isPlaying) return;
+
+          this.stopAudio();
+
+          this.source = this.audioContext.createBufferSource();
+          this.source.buffer = this.audioBuffer;
+          this.source.connect(this.audioContext.destination);
+
+          this.source.start(0, this.currentTime);
+          this.isPlaying = true;
+
+          this.playBtn.disabled = true;
+          this.pauseBtn.disabled = false;
+        }
+
+        pauseAudio() {
+          if (!this.isPlaying) return;
+
+          this.currentTime = this.audioContext.currentTime;
+          this.source.stop();
+          this.isPlaying = false;
+          this.playBtn.disabled = false;
+          this.pauseBtn.disabled = true;
+        }
+
+        stopAudio() {
+          if (this.source) {
+            this.source.stop();
+            this.source = null;
+          }
+          this.currentTime = 0;
+          this.isPlaying = false;
+          this.playBtn.disabled = false;
+          this.pauseBtn.disabled = true;
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        new AudioAnalyzer();
+      });
+    </script>
+  </body>
+</html>
